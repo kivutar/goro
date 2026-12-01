@@ -210,6 +210,17 @@ func damageFloaterTicks(floater Floater, now time.Time) float64 {
 	return float64(now.Sub(floater.Starts)) / float64(time.Millisecond) / 24
 }
 
+// MAKETYPE_LUCKY_EFFECT plays action 3 of msg.act once. Its 28 motions last
+// one tick each and carry their own scale and fade.
+const (
+	luckyAction  = 3
+	luckyMotions = 28
+)
+
+func luckyMotion(ticks float64) int {
+	return max(0, min(int(ticks), luckyMotions-1))
+}
+
 // damageFloaterPlacement follows CMsgEffect::OnProcess. Offsets are in Goro
 // units (five client units each); up is the height above the actor's feet.
 func damageFloaterPlacement(kind FloaterKind, dir int, ticks float64) (dx, dy, up, zoom, alpha float64) {
@@ -218,6 +229,9 @@ func damageFloaterPlacement(kind FloaterKind, dir int, ticks float64) (dx, dy, u
 	case FloaterMiss:
 		// MET_MISS: 12 units up, rising 0.54 per tick.
 		return 0, 0, (12 + .54*t) / 5, 1, (250 - 3*t) / 255
+	case FloaterLucky:
+		// Message effect 17 stays 20 units up.
+		return 0, 0, 20.0 / 5, 1, 1
 	case FloaterRecoveryHP, FloaterRecoverySP:
 		// MET_NUMBER + 100: 12 units up, rising 0.18 per tick.
 		return 0, 0, (12 + .18*t) / 5, math.Max(5-.24*t, 1), (250 - 2*t) / 255
@@ -314,6 +328,8 @@ const (
 	FloaterCombo
 	// FloaterBlue is the bluemsg flash shown with Bash-type totals.
 	FloaterBlue
+	// FloaterLucky is the "LUCKY!!" balloon of a perfect dodge.
+	FloaterLucky
 )
 
 // The classic client shows the same numbers whoever attacks or is hit, so
@@ -333,7 +349,7 @@ func (m *System) AddActionDamageFloaters(ctx client.Context, action network.Acto
 	if targetOK {
 		dir = target.Dir
 	}
-	if kind == FloaterMiss {
+	if kind == FloaterMiss || kind == FloaterLucky {
 		m.addDamageFloater(action.TargetID, x, y, dir, text, floaterColor, kind, hitAt)
 		return
 	}
@@ -383,6 +399,7 @@ const (
 	actionAttackMultiple         = 8
 	actionAttackMultipleNoMotion = 9
 	actionAttackCritical         = 10
+	actionAttackLucky            = 11
 	// doubleAttackTerm separates the hits of one action, in milliseconds.
 	doubleAttackTerm = 200 * time.Millisecond
 )
@@ -531,8 +548,12 @@ func (m *System) AddLocalRecoveryFloater(ctx client.Context, amount int, floater
 
 // actionDamageFloater chooses the number or miss for an attack. Damage is
 // white whoever is hit, criticals yellow; misses are red on players and
-// white on monsters and NPCs (CGameActor AM_ATTACKED handling).
+// white on monsters and NPCs (CGameActor AM_ATTACKED handling). A perfect
+// dodge ignores the damage and shows the lucky balloon instead of a miss.
 func actionDamageFloater(action network.ActorActionNotify, target world.Actor, targetOK bool) (string, FloaterKind, color.RGBA) {
+	if action.Action == actionAttackLucky && action.SkillID == 0 {
+		return "lucky", FloaterLucky, DamageFloaterWhite
+	}
 	total := action.Damage + action.LeftDamage
 	if total > 0 {
 		if action.Action == 10 || action.Action == 13 {
@@ -540,7 +561,7 @@ func actionDamageFloater(action network.ActorActionNotify, target world.Actor, t
 		}
 		return strconv.Itoa(int(total)), FloaterNormal, DamageFloaterWhite
 	}
-	if action.Action == 11 || action.Action == 0 || action.Action == 7 || (action.SkillID > 0 && total == 0) {
+	if action.Action == actionAttackLucky || action.Action == 0 || action.Action == 7 || (action.SkillID > 0 && total == 0) {
 		missColor := DamageFloaterWhite
 		if targetOK && damageFloaterPlayerJob(int(target.Job)) {
 			missColor = damageFloaterRedMiss
@@ -561,6 +582,8 @@ func DamageFloaterDuration(kind FloaterKind) time.Duration {
 	switch kind {
 	case FloaterMiss:
 		ticks = 80
+	case FloaterLucky:
+		ticks = luckyMotions
 	case FloaterCombo, FloaterBlue, FloaterRecoveryHP, FloaterRecoverySP:
 		ticks = 120
 	}
@@ -605,6 +628,12 @@ func (m *System) DrawDamageFloaters(screen *render.Frame, ctx client.Context, pr
 		light := actors.ActorShadowFactor(ctx.World, worldX-.5, worldY-.5)
 		if floater.Kind == FloaterMiss {
 			if billboard, ok := m.damageMessageBillboard(ctx, 0, 0); ok {
+				sprites.DrawOverlay3D(screen, projection, billboard, worldX, worldY, baseZ+up, screenScale*zoom, alpha, light, floaterColor)
+			}
+			continue
+		}
+		if floater.Kind == FloaterLucky {
+			if billboard, ok := m.damageMessageBillboard(ctx, luckyAction, luckyMotion(ticks)); ok {
 				sprites.DrawOverlay3D(screen, projection, billboard, worldX, worldY, baseZ+up, screenScale*zoom, alpha, light, floaterColor)
 			}
 			continue

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kivutar/goro/client"
 	"github.com/kivutar/goro/db"
 	"github.com/kivutar/goro/network"
 	"github.com/kivutar/goro/world"
@@ -46,7 +47,7 @@ func TestDamageNumberDriftFollowsTargetFacing(t *testing.T) {
 }
 
 func TestDamageFloaterLifetimesUseClassicTicks(t *testing.T) {
-	for kind, ticks := range map[FloaterKind]int{FloaterNormal: 70, FloaterCritical: 70, FloaterMiss: 80, FloaterCombo: 120, FloaterRecoveryHP: 120} {
+	for kind, ticks := range map[FloaterKind]int{FloaterNormal: 70, FloaterCritical: 70, FloaterMiss: 80, FloaterLucky: 28, FloaterCombo: 120, FloaterRecoveryHP: 120} {
 		if got := DamageFloaterDuration(kind); got != time.Duration(ticks)*24*time.Millisecond {
 			t.Fatalf("kind %d lifetime = %s, want %d ticks of 24ms", kind, got, ticks)
 		}
@@ -77,6 +78,40 @@ func TestDamageNumbersAreWhiteAndMissesRedOnPlayers(t *testing.T) {
 	}
 	if _, _, c := actionDamageFloater(miss, world.Actor{Job: 1002}, true); c != DamageFloaterWhite {
 		t.Fatalf("miss on a monster = %v, want white", c)
+	}
+}
+
+func TestPerfectDodgeShowsLuckyInsteadOfMiss(t *testing.T) {
+	start := time.Unix(10, 0)
+	for _, damage := range []int32{0, 10} {
+		m := &System{}
+		action := network.ActorActionNotify{TargetID: 7, Action: 11}
+		action.Damage = damage
+		m.AddActionDamageFloaters(client.Context{}, action, world.Actor{Job: 0}, true, false, false, 3, 4, start)
+		if len(m.DamageFloaters) != 1 {
+			t.Fatalf("damage %d: floaters = %+v, want one", damage, m.DamageFloaters)
+		}
+		got := m.DamageFloaters[0]
+		if got.Kind != FloaterLucky || got.ActorID != 7 || got.Color != DamageFloaterWhite || !got.Starts.Equal(start) {
+			t.Fatalf("damage %d: floater = %+v, want lucky on the target", damage, got)
+		}
+	}
+	if _, kind, _ := actionDamageFloater(network.ActorActionNotify{Action: 0}, world.Actor{}, true); kind != FloaterMiss {
+		t.Fatalf("ordinary miss = %v, want miss", kind)
+	}
+}
+
+func TestLuckyPlaysOnceWithoutMoving(t *testing.T) {
+	for _, ticks := range []float64{0, 27} {
+		dx, dy, up, zoom, alpha := damageFloaterPlacement(FloaterLucky, 0, ticks)
+		if dx != 0 || dy != 0 || up != 4 || zoom != 1 || alpha != 1 {
+			t.Fatalf("tick %v placement = %v %v %v %v %v", ticks, dx, dy, up, zoom, alpha)
+		}
+	}
+	for ticks, want := range map[float64]int{-1: 0, 0: 0, 5.9: 5, 27.5: 27, 28: 27} {
+		if got := luckyMotion(ticks); got != want {
+			t.Fatalf("motion at tick %v = %d, want %d", ticks, got, want)
+		}
 	}
 }
 
