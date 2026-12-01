@@ -77,8 +77,11 @@ func ActorStateTint(actor worldstate.Actor) color.RGBA {
 	case db.BodyStateFreeze:
 		r, g, b, fixed = 0, 128.0/255, 1, true
 	}
-	if actor.HealthState&(db.HealthStatePoison|db.HealthStateDpoison) != 0 {
-		r, g, b, fixed = 0, 192.0/255, 64.0/255, true
+	// CGameActor::SetAttrState checks deadly poison first.
+	if actor.HealthState&db.HealthStateDpoison != 0 {
+		r, g, b, fixed = 1, 50.0/255, 1, true
+	} else if actor.HealthState&db.HealthStatePoison != 0 {
+		r, g, b, fixed = 1, 128.0/255, 1, true
 	}
 	if actor.HealthState&db.HealthStateBleeding != 0 {
 		r, g, b, fixed = 200.0/255, 32.0/255, 0, true

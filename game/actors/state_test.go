@@ -179,8 +179,9 @@ func TestHealthAilmentsUseOriginalStatusColors(t *testing.T) {
 		health uint16
 		want   color.RGBA
 	}{
-		{db.HealthStatePoison, color.RGBA{0, 192, 64, 255}},
-		{db.HealthStateDpoison, color.RGBA{0, 192, 64, 255}},
+		{db.HealthStatePoison, color.RGBA{255, 128, 255, 255}},
+		{db.HealthStateDpoison, color.RGBA{255, 50, 255, 255}},
+		{db.HealthStatePoison | db.HealthStateDpoison, color.RGBA{255, 50, 255, 255}},
 		{db.HealthStateBleeding, color.RGBA{200, 32, 0, 255}},
 		{db.HealthStatePoison | db.HealthStateBleeding, color.RGBA{200, 32, 0, 255}},
 		{db.HealthStateCurse, color.RGBA{200, 50, 50, 255}},
