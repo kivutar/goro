@@ -85,6 +85,13 @@ func (s *SPR) versionAtLeast(major, minor int) bool {
 	return s.VersionMajor > major || (s.VersionMajor == major && s.VersionMinor >= minor)
 }
 
+// sprMinVisibleAlpha is the lowest alpha the classic client can show in an
+// RGBA frame. CSprRes::Load stores these frames as A4R4G4B4, which drops the
+// low four bits, so fainter pixels disappear. Some sprites rely on that:
+// particle1 has a black border, nearly all of it at alpha 15. Higher alphas
+// and the colors keep their full precision here.
+const sprMinVisibleAlpha = 16
+
 func (s *SPR) FrameImage(index int, sprType int) (*image.NRGBA, bool) {
 	return s.FrameImageWithPalette(index, sprType, nil)
 }
@@ -136,7 +143,7 @@ func (s *SPR) FrameImageWithPalette(index int, sprType int, palette *Palette) (*
 				out.Pix[dst+1] = frame.Data[src+2]
 				out.Pix[dst+2] = frame.Data[src+1]
 				out.Pix[dst+3] = frame.Data[src+0]
-				if isROMagenta(out.Pix[dst+0], out.Pix[dst+1], out.Pix[dst+2]) {
+				if out.Pix[dst+3] < sprMinVisibleAlpha || isROMagenta(out.Pix[dst+0], out.Pix[dst+1], out.Pix[dst+2]) {
 					out.Pix[dst+3] = 0
 				}
 			}

@@ -115,6 +115,25 @@ func TestSPRRGBAFrameImageUsesABGRByteOrder(t *testing.T) {
 	}
 }
 
+func TestSPRRGBAFrameHidesAlphaLostInClassicTextures(t *testing.T) {
+	spr := &SPR{Frames: []SPRFrame{{
+		Type: SPRFrameRGBA, Width: 3, Height: 1,
+		Data: []byte{
+			15, 0, 0, 0, // the black border of particle1
+			16, 30, 20, 10,
+			200, 30, 20, 10,
+		},
+	}}}
+	img, ok := spr.FrameImage(0, SPRFrameRGBA)
+	if !ok {
+		t.Fatal("frame image missing")
+	}
+	want := []byte{0, 0, 0, 0, 10, 20, 30, 16, 10, 20, 30, 200}
+	if !bytes.Equal(img.Pix, want) {
+		t.Fatalf("pixels = %v, want %v", img.Pix, want)
+	}
+}
+
 func TestParseSPRRLEFrame(t *testing.T) {
 	var rle bytes.Buffer
 	rle.WriteByte(5)
