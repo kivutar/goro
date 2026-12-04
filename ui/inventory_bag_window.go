@@ -16,6 +16,7 @@ import (
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/widget"
+	"github.com/kivutar/goro/config"
 	"github.com/kivutar/goro/db"
 	"github.com/kivutar/goro/render"
 	"github.com/kivutar/goro/res"
@@ -35,7 +36,7 @@ const (
 	inventoryBagWidth   = characterWindowWidth
 	inventoryBagViewW   = inventoryBagWidth - inventoryBagTabRail - verticalTabDividerW
 	inventoryBagViewH   = inventoryBagRows * inventoryBagCell
-	inventoryBagHeight  = ROWindowTitleHeight + inventoryBagViewH
+	inventoryBagHeight  = ROWindowTitleHeight + inventoryBagViewH + windowResizeHandleSize
 
 	inventoryBagCellShadowInset  float32 = 3
 	inventoryBagCellShadowRadius float32 = 3
@@ -48,6 +49,16 @@ const (
 	inventoryBagTabEquip
 	inventoryBagTabEtc
 )
+
+// inventoryBagGrid has UIItemWnd's resize bounds: 6 to 8 columns and 2 to
+// 6 rows of 32-pixel cells. At 8 columns the window keeps the character
+// window's width.
+var inventoryBagGrid = windowGridSpec{
+	cell:    inventoryBagCell,
+	minCols: 6, maxCols: inventoryBagCols,
+	minRows: 2, maxRows: 6,
+	initial: windowGrid{cols: inventoryBagCols, rows: inventoryBagRows},
+}
 
 const inventoryBagCartOptionMask uint32 = 0x00000008 | 0x00000080 | 0x00000100 | 0x00000200 | 0x00000400
 
@@ -62,6 +73,7 @@ var inventoryBagTabs = []struct {
 
 type InventoryBagWindow struct {
 	Window
+	grid          windowGrid
 	tab           int
 	scrollY       state.Signal[float32]
 	snapshot      string
@@ -83,8 +95,56 @@ type inventoryBagIconKey struct {
 	identified bool
 }
 
+func (w *InventoryBagWindow) ensureWindow() {
+	grid := w.gridSize()
+	w.EnsureWindow(inventoryBagWindowWidth(grid), inventoryBagWindowHeight(grid))
+	w.setGridResizer(inventoryBagGrid, w)
+}
+
+func (w *InventoryBagWindow) gridSize() windowGrid {
+	return inventoryBagGrid.size(w.grid)
+}
+
+func inventoryBagWindowWidth(grid windowGrid) int {
+	return inventoryBagWidth - (inventoryBagCols-grid.cols)*inventoryBagCell
+}
+
+func inventoryBagWindowHeight(grid windowGrid) int {
+	return ROWindowTitleHeight + grid.rows*inventoryBagCell + windowResizeHandleSize
+}
+
+func inventoryBagGridViewWidth(grid windowGrid) int {
+	return inventoryBagWindowWidth(grid) - inventoryBagTabRail - verticalTabDividerW
+}
+
+func (w *InventoryBagWindow) resizeGrid(grid windowGrid) {
+	w.grid = grid
+	w.applyGridSize(w.ctx)
+}
+
+func (w *InventoryBagWindow) applyGridSize(ctx Context) {
+	grid := w.gridSize()
+	w.resizeFrame(ctx, inventoryBagWindowWidth(grid), inventoryBagWindowHeight(grid))
+	if w.IsOpen() {
+		w.refresh(ctx, w.itemInfo)
+	}
+}
+
+// SavedSize reports a size the player chose, for the UI settings.
+func (w *InventoryBagWindow) SavedSize() config.WindowGridSize {
+	return savedGridSize(w.grid)
+}
+
+// RestoreSize applies a saved size, clamped to the classic client's bounds.
+func (w *InventoryBagWindow) RestoreSize(ctx Context, size config.WindowGridSize) {
+	w.grid = inventoryBagGrid.restored(size)
+	if w.width != 0 {
+		w.applyGridSize(ctx)
+	}
+}
+
 func (w *InventoryBagWindow) Toggle(ctx Context) {
-	w.EnsureWindow(inventoryBagWidth, inventoryBagHeight)
+	w.ensureWindow()
 	if w.IsOpen() {
 		w.hideTooltip()
 		w.amountPrompt.Close(ctx)
@@ -95,7 +155,7 @@ func (w *InventoryBagWindow) Toggle(ctx Context) {
 	w.selectFirstNonEmptyTab(ctx.Session)
 	w.ClampScroll(ctx.Session)
 	w.snapshot = w.inventorySnapshot(ctx.Session)
-	x, y := inventoryBagDefaultPosition(ctx)
+	x, y := inventoryBagDefaultPosition(ctx, w.width, w.height)
 	w.SetAutoPosition(x, y)
 	w.Open(ctx, w.widgetTree(ctx, nil))
 	w.Publish(ctx)
@@ -122,7 +182,7 @@ func (w *InventoryBagWindow) Update(ctx Context, shortcuts *ShortcutBar, storage
 
 // UpdatePresentation follows server changes even when another window consumes input.
 func (w *InventoryBagWindow) UpdatePresentation(ctx Context, itemInfo *ItemWindows) {
-	w.EnsureWindow(inventoryBagWidth, inventoryBagHeight)
+	w.ensureWindow()
 	// SetContent releases the window's drag capture. Leave the snapshot stale
 	// until the drag ends so the next presentation update applies all changes.
 	if !w.IsOpen() || w.dragging {
@@ -238,7 +298,7 @@ func (w *InventoryBagWindow) DrawDragGhost(screen *render.Frame, ctx Context, as
 }
 
 func (w *InventoryBagWindow) Rebind(ctx Context, itemInfo *ItemWindows) {
-	w.EnsureWindow(inventoryBagWidth, inventoryBagHeight)
+	w.ensureWindow()
 	if !w.IsOpen() {
 		return
 	}
@@ -250,12 +310,15 @@ func (w *InventoryBagWindow) PendingCardIndex() uint16 {
 }
 
 func (w *InventoryBagWindow) widgetTree(ctx Context, itemInfo *ItemWindows) widget.Widget {
+	size := w.gridSize()
 	items := w.tabItems(ctx.Session)
 	grid := newInventoryGridWidget(inventoryGridConfig{
 		items:     items,
 		icons:     w.itemIcons(ctx, items),
 		amounts:   inventoryGridAmountLabels(items),
-		viewWidth: inventoryBagViewW,
+		cols:      size.cols,
+		minRows:   size.rows,
+		viewWidth: inventoryBagGridViewWidth(size),
 		onPress:   func(item session.InventoryItem) { w.startItemDragOrActivate(ctx, item) },
 		onHover:   func(item session.InventoryItem) { w.showTooltip(ctx, item) },
 		onLeave:   func() { w.hideTooltip() },
@@ -283,19 +346,23 @@ func (w *InventoryBagWindow) widgetTree(ctx Context, itemInfo *ItemWindows) widg
 			w.Window.Close()
 			w.Publish(ctx)
 		}),
-		Size(inventoryBagWidth, inventoryBagHeight),
+		Size(float32(inventoryBagWindowWidth(size)), float32(inventoryBagWindowHeight(size))),
 		Content(
-			verticalTabFrame(
-				w.tabColumn(ctx),
-				primitives.Box(scroll).
-					Width(inventoryBagViewW).
-					Height(inventoryBagViewH),
-			),
+			primitives.Box(
+				verticalTabFrame(
+					w.tabColumn(ctx, size),
+					primitives.Box(scroll).
+						Width(float32(inventoryBagGridViewWidth(size))).
+						Height(float32(size.rows*inventoryBagCell)),
+				),
+				w.resizeGripBar(),
+			).
+				CrossAlign(primitives.CrossAxisStretch),
 		),
 	)
 }
 
-func (w *InventoryBagWindow) tabColumn(ctx Context) widget.Widget {
+func (w *InventoryBagWindow) tabColumn(ctx Context, grid windowGrid) widget.Widget {
 	tabs := make([]widget.Widget, 0, len(inventoryBagTabs))
 	for _, tab := range inventoryBagTabs {
 		tab := tab
@@ -316,7 +383,7 @@ func (w *InventoryBagWindow) tabColumn(ctx Context) widget.Widget {
 	}
 	return primitives.Box(tabs...).
 		Width(inventoryBagTabRail).
-		Height(inventoryBagViewH).
+		Height(float32(grid.rows * inventoryBagCell)).
 		Gap(-inventoryBagTabOver)
 }
 
@@ -371,19 +438,19 @@ func (w *InventoryBagWindow) hideTooltip() {
 }
 
 func (w *InventoryBagWindow) pointInside(x, y int) bool {
-	return pointInRect(x, y, w.x, w.y, inventoryBagWidth, inventoryBagHeight)
+	return pointInRect(x, y, w.x, w.y, w.width, w.height)
 }
 
 func (w *InventoryBagWindow) AcceptStorageDrop(ctx Context, item session.InventoryItem, mx, my int) bool {
-	w.EnsureWindow(inventoryBagWidth, inventoryBagHeight)
+	w.ensureWindow()
 	return w.IsOpen() && w.pointInside(mx, my)
 }
 
-func inventoryBagDefaultPosition(ctx Context) (int, int) {
+func inventoryBagDefaultPosition(ctx Context, windowW, windowH int) (int, int) {
 	width, height := ctx.ScreenSize()
 	menuX, menuY, _, menuH := basicMenuBounds()
-	x := clampWindowInt(menuX, windowScreenMargin, maxInt(windowScreenMargin, width-inventoryBagWidth-windowScreenMargin))
-	y := clampWindowInt(menuY+menuH+8, windowScreenMargin, maxInt(windowScreenMargin, height-inventoryBagHeight-windowScreenMargin))
+	x := clampWindowInt(menuX, windowScreenMargin, maxInt(windowScreenMargin, width-windowW-windowScreenMargin))
+	y := clampWindowInt(menuY+menuH+8, windowScreenMargin, maxInt(windowScreenMargin, height-windowH-windowScreenMargin))
 	return x, y
 }
 
@@ -470,8 +537,9 @@ func (w *InventoryBagWindow) activateItem(ctx Context, item session.InventoryIte
 
 func (w *InventoryBagWindow) ClampScroll(s *session.Session) {
 	scroll := w.ensureScrollSignal()
-	contentHeight := inventoryBagTotalRows(len(w.tabItems(s))) * inventoryBagCell
-	maxScroll := float32(maxInt(0, contentHeight-inventoryBagViewH))
+	grid := w.gridSize()
+	contentHeight := inventoryGridTotalRows(len(w.tabItems(s)), grid.cols, grid.rows) * inventoryBagCell
+	maxScroll := float32(maxInt(0, contentHeight-grid.rows*inventoryBagCell))
 	value := scroll.Get()
 	switch {
 	case value < 0:
@@ -530,10 +598,6 @@ func (w *InventoryBagWindow) ensureScrollSignal() state.Signal[float32] {
 		w.scrollY = state.NewSignal[float32](0)
 	}
 	return w.scrollY
-}
-
-func inventoryBagTotalRows(itemCount int) int {
-	return inventoryGridTotalRows(itemCount, inventoryBagCols, inventoryBagRows)
 }
 
 func inventoryGridTotalRows(itemCount, cols, minRows int) int {

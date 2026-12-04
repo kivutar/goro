@@ -27,6 +27,7 @@ type windowConfig struct {
 	titleBar     bool
 	radius       float32
 	background   *widget.Color
+	resizeGrip   widget.Widget
 }
 
 type windowTitleButton struct {
@@ -96,6 +97,15 @@ func Win(options ...WindowOption) widget.Widget {
 			CrossAlign(primitives.CrossAxisStretch).
 			PaddingXY(ROWindowFooterPadding, 0).
 			Height(ROWindowFooterHeight - 1)
+		if cfg.resizeGrip != nil {
+			// The grip takes the footer's bottom-right corner.
+			footerBody = primitives.HBox(
+				primitives.Expanded(footerBody),
+				cfg.resizeGrip,
+			).
+				CrossAlign(primitives.CrossAxisStretch).
+				Height(ROWindowFooterHeight - 1)
+		}
 		footer := primitives.Box(
 			primitives.HBox(
 				primitives.Expanded(
@@ -208,6 +218,13 @@ func footerLabel(text string) widget.Widget {
 		PaddingTop(rotheme.ButtonPaddingY)
 }
 
+// FooterResizeGrip puts a window's corner resize grip in its footer.
+func FooterResizeGrip(grip widget.Widget) WindowOption {
+	return func(cfg *windowConfig) {
+		cfg.resizeGrip = grip
+	}
+}
+
 func Size(width, height float32) WindowOption {
 	return func(cfg *windowConfig) {
 		cfg.width = width
@@ -287,6 +304,8 @@ type Window struct {
 	fullRedraw   bool
 	CloseOnEsc   bool
 	ctx          client.Context
+	resizer      windowResizer
+	resizeDrag   windowResizeDrag
 }
 
 func (w *Window) EnsureWindow(width, height int) bool {
@@ -303,6 +322,7 @@ func (w *Window) EnsureWindow(width, height int) bool {
 }
 
 func (w *Window) Close() {
+	w.endResize(w.ctx)
 	w.cancelDragLayer(w.ctx)
 	releaseWindowFocus(w.ctx, w.content)
 	w.setOpacity(1)
@@ -455,8 +475,12 @@ func (w *Window) Update(ctx client.Context) bool {
 	// The world updates windows in a stable order, not z-order. While another
 	// window owns the renderer's drag capture, yielding here prevents an
 	// overlapped window from consuming the frame before the owner is updated.
-	if !w.dragging && windowDragActive(ctx) {
+	if !w.dragging && !w.resizeDrag.active && (windowDragActive(ctx) || otherWindowResizing(ctx, w)) {
 		return false
+	}
+	if w.resizeDrag.active {
+		w.updateResize(ctx)
+		return true
 	}
 	w.ensurePosition(ctx)
 	screenW, screenH := ctx.ScreenSize()
@@ -659,7 +683,9 @@ func (w *Window) keepOnScreen(ctx client.Context) {
 	w.setPosition(ctx, x, y)
 }
 
-func (w *Window) Dragging() bool { return w.dragging }
+// Dragging reports a title-bar move or corner resize in progress, so saved
+// settings wait for its end.
+func (w *Window) Dragging() bool { return w.dragging || w.resizeDrag.active }
 
 func (w *Window) SavedPosition() config.WindowPosition {
 	if !w.userMoved {

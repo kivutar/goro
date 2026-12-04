@@ -13,6 +13,9 @@ type Manager struct {
 	root       *overlayRoot
 	overlays   []widget.Widget
 	foreground []widget.Widget
+	// resizeOwner is the published root of the window following a corner
+	// resize drag, if any.
+	resizeOwner widget.Widget
 }
 
 func NewManager() *Manager {

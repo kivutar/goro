@@ -40,6 +40,8 @@ func TestUISettingsRoundTrip(t *testing.T) {
 		MercenarySkillsPosition:  WindowPosition{X: 160, Y: 170, Set: true},
 		BasicInfoPosition:        WindowPosition{X: 170, Y: 180, Set: true},
 		MinimapPosition:          WindowPosition{X: 180, Y: 190, Set: true},
+		InventorySize:            WindowGridSize{Cols: 6, Rows: 3, Set: true},
+		CartSize:                 WindowGridSize{Cols: 8, Rows: 2, Set: true},
 	}
 	if _, err := cfg.SaveUISettings(want); err != nil {
 		t.Fatal(err)
@@ -63,6 +65,7 @@ func TestUISettingsRoundTrip(t *testing.T) {
 	want.ConsolePosition = WindowPosition{}
 	want.StatsPosition = WindowPosition{}
 	want.SkillsPosition = WindowPosition{}
+	want.CartSize = WindowGridSize{}
 	if _, err := cfg.SaveUISettings(want); err != nil {
 		t.Fatal(err)
 	}
@@ -77,6 +80,7 @@ func TestUISettingsValidation(t *testing.T) {
 		"shortcut_position = 10", "console_position = x,20", "console_position = 10,20,30",
 		"stats_position = 10,no",
 		"skills_position = 10,20,30", "homunculus_skills_position = nowhere",
+		"inventory_size = 6", "inventory_size = 0,3", "cart_size = 7,-1", "cart_size = wide,tall",
 		"camera_zoom = -1", "camera_zoom = NaN", "camera_zoom = +Inf", "camera_zoom = far",
 	} {
 		cfg := defaultConfig()

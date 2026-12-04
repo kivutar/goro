@@ -52,6 +52,8 @@ type UISettings struct {
 	MercenarySkillsPosition  WindowPosition
 	BasicInfoPosition        WindowPosition
 	MinimapPosition          WindowPosition
+	InventorySize            WindowGridSize
+	CartSize                 WindowGridSize
 	CameraZoom               float64
 }
 
@@ -81,6 +83,42 @@ func (p WindowPosition) iniValue() string {
 		return ""
 	}
 	return strconv.Itoa(p.X) + "," + strconv.Itoa(p.Y)
+}
+
+// WindowGridSize is the cell count of a resizable item window. An unset size
+// keeps the window's default.
+type WindowGridSize struct {
+	Cols, Rows int
+	Set        bool
+}
+
+func (z *WindowGridSize) parse(value string) error {
+	if value == "" {
+		*z = WindowGridSize{}
+		return nil
+	}
+	cols, rows, ok := strings.Cut(value, ",")
+	colsValue, colsErr := strconv.Atoi(strings.TrimSpace(cols))
+	rowsValue, rowsErr := strconv.Atoi(strings.TrimSpace(rows))
+	if !ok || colsErr != nil || rowsErr != nil || colsValue < 1 || rowsValue < 1 {
+		return fmt.Errorf("window size must be cols,rows or empty for the default size")
+	}
+	*z = WindowGridSize{Cols: colsValue, Rows: rowsValue, Set: true}
+	return nil
+}
+
+func (z WindowGridSize) iniValue() string {
+	if !z.Set {
+		return ""
+	}
+	return strconv.Itoa(z.Cols) + "," + strconv.Itoa(z.Rows)
+}
+
+func (s *UISettings) sizeFields() map[string]*WindowGridSize {
+	return map[string]*WindowGridSize{
+		"inventory_size": &s.InventorySize,
+		"cart_size":      &s.CartSize,
+	}
 }
 
 func (s *UISettings) boolFields() map[string]*bool {
@@ -163,6 +201,11 @@ func (s *UISettings) apply(key, value string) error {
 			return field.parse(value)
 		}
 	}
+	for name, field := range s.sizeFields() {
+		if normalizeKey(name) == key {
+			return field.parse(value)
+		}
+	}
 	return fmt.Errorf("unknown UI setting %q", key)
 }
 
@@ -198,6 +241,9 @@ func (cfg Config) SaveUISettings(settings UISettings) (string, error) {
 	}
 	for key, position := range settings.positionFields() {
 		values[key] = position.iniValue()
+	}
+	for key, size := range settings.sizeFields() {
+		values[key] = size.iniValue()
 	}
 	return cfg.saveConfigValues(map[string]map[string]string{"ui": values})
 }

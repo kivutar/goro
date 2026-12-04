@@ -87,7 +87,7 @@ func TestTabWidgetDrawsCounterClockwiseLabelAsCenteredImage(t *testing.T) {
 
 func TestInventoryBagUsesOnlyVerticalCategoryTabs(t *testing.T) {
 	window := InventoryBagWindow{}
-	column := window.tabColumn(Context{})
+	column := window.tabColumn(Context{}, inventoryBagGrid.initial)
 	column.Layout(widget.NewContext(), geometry.Tight(geometry.Sz(inventoryBagTabRail, inventoryBagViewH)))
 
 	children := column.Children()

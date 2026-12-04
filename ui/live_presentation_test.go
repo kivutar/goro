@@ -53,7 +53,7 @@ func TestLivePresentationDefersRebuildUntilWindowDragEnds(t *testing.T) {
 			}
 			ctx.Input.EndFrame()
 			// Move over another window, outside the dragged window's old bounds.
-			ctx.Input.SetMousePosition(80, 395)
+			ctx.Input.SetMousePosition(80, 390)
 			for _, amount := range []int{4, 3} {
 				ctx.Session.Inventory.Items[0].Amount = amount
 				ctx.Session.Stats.Attack = amount + 10
@@ -67,7 +67,7 @@ func TestLivePresentationDefersRebuildUntilWindowDragEnds(t *testing.T) {
 				if blocker.Update(ctx) {
 					t.Fatal("another window consumed input belonging to the drag")
 				}
-				if !update() || window.x != 70 || window.y != 390 {
+				if !update() || window.x != 70 || window.y != 385 {
 					t.Fatalf("drag stopped: position=%d,%d", window.x, window.y)
 				}
 				ctx.Input.EndFrame()

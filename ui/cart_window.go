@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/kivutar/goro/config"
 	"github.com/kivutar/goro/glog"
 	"github.com/kivutar/goro/input"
 	"image"
@@ -30,8 +31,18 @@ const (
 	cartWindowHeight = ROWindowTitleHeight + cartGridViewH + ROWindowFooterHeight
 )
 
+// cartGrid has UIMerchantItemWnd's resize bounds: 6 to 8 columns and 2 to
+// 5 rows of 32-pixel cells.
+var cartGrid = windowGridSpec{
+	cell:    cartGridCell,
+	minCols: 6, maxCols: 8,
+	minRows: 2, maxRows: 5,
+	initial: windowGrid{cols: cartGridCols, rows: cartGridRows},
+}
+
 type CartWindow struct {
 	Window
+	grid          windowGrid
 	scrollY       state.Signal[float32]
 	snapshot      uint64
 	itemInfo      *ItemWindows
@@ -45,8 +56,56 @@ type CartWindow struct {
 	iconMiss      map[storageItemIconKey]struct{}
 }
 
+func (w *CartWindow) ensureWindow() {
+	grid := w.gridSize()
+	w.EnsureWindow(cartWindowWidthFor(grid), cartWindowHeightFor(grid))
+	w.setGridResizer(cartGrid, w)
+}
+
+func (w *CartWindow) gridSize() windowGrid {
+	return cartGrid.size(w.grid)
+}
+
+func cartGridViewWidth(grid windowGrid) int {
+	return grid.cols*cartGridCell + ROScrollbarGutter
+}
+
+func cartWindowWidthFor(grid windowGrid) int {
+	return cartGridLeftPad + cartGridViewWidth(grid)
+}
+
+func cartWindowHeightFor(grid windowGrid) int {
+	return ROWindowTitleHeight + grid.rows*cartGridCell + ROWindowFooterHeight
+}
+
+func (w *CartWindow) resizeGrid(grid windowGrid) {
+	w.grid = grid
+	w.applyGridSize(w.ctx)
+}
+
+func (w *CartWindow) applyGridSize(ctx Context) {
+	grid := w.gridSize()
+	w.resizeFrame(ctx, cartWindowWidthFor(grid), cartWindowHeightFor(grid))
+	if w.IsOpen() {
+		w.refresh(ctx, w.itemInfo)
+	}
+}
+
+// SavedSize reports a size the player chose, for the UI settings.
+func (w *CartWindow) SavedSize() config.WindowGridSize {
+	return savedGridSize(w.grid)
+}
+
+// RestoreSize applies a saved size, clamped to the classic client's bounds.
+func (w *CartWindow) RestoreSize(ctx Context, size config.WindowGridSize) {
+	w.grid = cartGrid.restored(size)
+	if w.width != 0 {
+		w.applyGridSize(ctx)
+	}
+}
+
 func (w *CartWindow) Toggle(ctx Context) {
-	w.EnsureWindow(cartWindowWidth, cartWindowHeight)
+	w.ensureWindow()
 	if w.IsOpen() {
 		w.close(ctx)
 		w.Publish(ctx)
@@ -58,7 +117,7 @@ func (w *CartWindow) Toggle(ctx Context) {
 }
 
 func (w *CartWindow) SetOpen(open bool) {
-	w.EnsureWindow(cartWindowWidth, cartWindowHeight)
+	w.ensureWindow()
 	if !open {
 		w.hideTooltip()
 		w.Window.Close()
@@ -66,7 +125,7 @@ func (w *CartWindow) SetOpen(open bool) {
 }
 
 func (w *CartWindow) OpenWindow(ctx Context) {
-	w.EnsureWindow(cartWindowWidth, cartWindowHeight)
+	w.ensureWindow()
 	w.ClampScroll(ctx.Session)
 	w.snapshot = w.cartSnapshot(ctx.Session)
 	x, y := cartDefaultPosition(ctx)
@@ -83,7 +142,7 @@ func (w *CartWindow) OpenWindow(ctx Context) {
 }
 
 func (w *CartWindow) Update(ctx Context, inventory *InventoryBagWindow, storage *StorageWindow, itemInfo *ItemWindows) bool {
-	w.EnsureWindow(cartWindowWidth, cartWindowHeight)
+	w.ensureWindow()
 	if !w.IsOpen() || ctx.Input == nil {
 		w.hideTooltip()
 		return false
@@ -147,8 +206,8 @@ func (w *CartWindow) DrawDragGhost(screen *render.Frame, ctx Context, assets Ass
 }
 
 func (w *CartWindow) AcceptInventoryDrop(ctx Context, item session.InventoryItem, mx, my int) bool {
-	w.EnsureWindow(cartWindowWidth, cartWindowHeight)
-	if !w.IsOpen() || !pointInRect(mx, my, w.x, w.y, cartWindowWidth, cartWindowHeight) {
+	w.ensureWindow()
+	if !w.IsOpen() || !pointInRect(mx, my, w.x, w.y, w.width, w.height) {
 		return false
 	}
 	amount := uint32(item.Amount)
@@ -168,8 +227,8 @@ func (w *CartWindow) AcceptInventoryDrop(ctx Context, item session.InventoryItem
 }
 
 func (w *CartWindow) AcceptStorageDrop(ctx Context, item session.InventoryItem, mx, my int) bool {
-	w.EnsureWindow(cartWindowWidth, cartWindowHeight)
-	if !w.IsOpen() || !pointInRect(mx, my, w.x, w.y, cartWindowWidth, cartWindowHeight) {
+	w.ensureWindow()
+	if !w.IsOpen() || !pointInRect(mx, my, w.x, w.y, w.width, w.height) {
 		return false
 	}
 	amount := uint32(item.Amount)
@@ -189,15 +248,16 @@ func (w *CartWindow) AcceptStorageDrop(ctx Context, item session.InventoryItem, 
 }
 
 func (w *CartWindow) widgetTree(ctx Context, itemInfo *ItemWindows) widget.Widget {
+	size := w.gridSize()
 	items := sortedCartItems(ctx.Session)
 	grid := newInventoryGridWidget(inventoryGridConfig{
 		items:     items,
 		icons:     w.cartItemIcons(ctx, items),
 		amounts:   inventoryGridAmountLabels(items),
-		cols:      cartGridCols,
-		minRows:   cartGridRows,
+		cols:      size.cols,
+		minRows:   size.rows,
 		cellSize:  cartGridCell,
-		viewWidth: cartGridViewW,
+		viewWidth: cartGridViewWidth(size),
 		onPress: func(item session.InventoryItem) {
 			w.startItemDragOrWithdraw(ctx, item)
 		},
@@ -230,16 +290,16 @@ func (w *CartWindow) widgetTree(ctx Context, itemInfo *ItemWindows) widget.Widge
 			w.close(ctx)
 			w.Publish(ctx)
 		}),
-		Size(cartWindowWidth, cartWindowHeight),
+		Size(float32(cartWindowWidthFor(size)), float32(cartWindowHeightFor(size))),
 		Content(
 			primitives.HBox(
 				primitives.Box().
 					Width(cartGridLeftPad).
-					Height(cartGridViewH).
+					Height(float32(size.rows*cartGridCell)).
 					Background(rotheme.Default.Colors.WindowBody),
 				primitives.Box(scroll).
-					Width(cartGridViewW).
-					Height(cartGridViewH),
+					Width(float32(cartGridViewWidth(size))).
+					Height(float32(size.rows*cartGridCell)),
 			).
 				Gap(0).
 				Background(rotheme.Default.Colors.WindowBody),
@@ -249,6 +309,7 @@ func (w *CartWindow) widgetTree(ctx Context, itemInfo *ItemWindows) widget.Widge
 			primitives.Expanded(primitives.Box()),
 			rotheme.Text(w.cartWeightText(ctx.Session)),
 		),
+		FooterResizeGrip(w.resizeGrip()),
 	)
 }
 
@@ -295,7 +356,7 @@ func (w *CartWindow) withdraw(ctx Context, item session.InventoryItem) {
 }
 
 func (w *CartWindow) refresh(ctx Context, itemInfo *ItemWindows) {
-	w.EnsureWindow(cartWindowWidth, cartWindowHeight)
+	w.ensureWindow()
 	w.ClampScroll(ctx.Session)
 	w.snapshot = w.cartSnapshot(ctx.Session)
 	w.itemInfo = itemInfo
@@ -308,7 +369,7 @@ func (w *CartWindow) Refresh(ctx Context, itemInfo *ItemWindows) {
 }
 
 func (w *CartWindow) Rebind(ctx Context, itemInfo *ItemWindows) {
-	w.EnsureWindow(cartWindowWidth, cartWindowHeight)
+	w.ensureWindow()
 	if !w.IsOpen() {
 		return
 	}
@@ -321,8 +382,9 @@ func (w *CartWindow) ClampScroll(s *session.Session) {
 		itemCount = len(s.Cart.Items)
 	}
 	scroll := w.ensureScrollSignal()
-	contentHeight := inventoryGridTotalRows(itemCount, cartGridCols, cartGridRows) * cartGridCell
-	maxScroll := float32(maxInt(0, contentHeight-cartGridViewH))
+	grid := w.gridSize()
+	contentHeight := inventoryGridTotalRows(itemCount, grid.cols, grid.rows) * cartGridCell
+	maxScroll := float32(maxInt(0, contentHeight-grid.rows*cartGridCell))
 	switch value := scroll.Get(); {
 	case value < 0:
 		scroll.Set(0)
@@ -427,7 +489,7 @@ func (w *CartWindow) hideTooltip() {
 
 func cartDefaultPosition(ctx Context) (int, int) {
 	width, _ := ctx.ScreenSize()
-	return maxInt(windowScreenMargin, width-cartWindowWidth-windowScreenMargin), 118
+	return maxInt(windowScreenMargin, width-cartWindowWidthFor(cartGrid.initial)-windowScreenMargin), 118
 }
 
 func sortedCartItems(s *session.Session) []session.InventoryItem {

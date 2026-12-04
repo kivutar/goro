@@ -76,6 +76,8 @@ func (m *WorldMode) restoreUISettings(ctx client.Context) {
 		for _, binding := range m.ui.windowPositions(&s) {
 			binding.window.RestorePosition(ctx, *binding.position)
 		}
+		m.ui.inventoryBag.RestoreSize(ctx, s.InventorySize)
+		m.ui.cartWindow.RestoreSize(ctx, s.CartSize)
 		if m.ui.minimap.Hidden() != s.MinimapHidden {
 			m.ui.minimap.Toggle(ctx)
 		}
@@ -183,6 +185,8 @@ func (m *WorldMode) uiSettings() config.UISettings {
 		SkillTree:            u.skillWindow.TreeMode(),
 		ShortcutRows:         u.shortcutBar.VisibleRows(),
 		CameraZoom:           m.camera.targetZoom(),
+		InventorySize:        u.inventoryBag.SavedSize(),
+		CartSize:             u.cartWindow.SavedSize(),
 	}
 	for _, binding := range u.windowPositions(&settings) {
 		*binding.position = binding.window.SavedPosition()

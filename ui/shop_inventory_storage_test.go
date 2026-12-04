@@ -325,9 +325,10 @@ func TestInventoryBagClampScrollUsesPixelOffset(t *testing.T) {
 	}
 }
 
-func TestInventoryBagWindowHeightEndsAtGridBottom(t *testing.T) {
-	if got, want := inventoryBagHeight-ROWindowTitleHeight, inventoryBagViewH; got != want {
-		t.Fatalf("inventory content height = %d, want grid height %d", got, want)
+func TestInventoryBagWindowHeightEndsAtGripStrip(t *testing.T) {
+	// Below the grid, only the resize grip's strip remains.
+	if got, want := inventoryBagHeight-ROWindowTitleHeight, inventoryBagViewH+windowResizeHandleSize; got != want {
+		t.Fatalf("inventory content height = %d, want grid and grip height %d", got, want)
 	}
 }
 
