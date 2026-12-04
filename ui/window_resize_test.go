@@ -3,7 +3,9 @@ package ui
 import (
 	"testing"
 
+	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/primitives"
+	"github.com/gogpu/ui/widget"
 	"github.com/kivutar/goro/config"
 	"github.com/kivutar/goro/input"
 	"github.com/kivutar/goro/session"
@@ -30,8 +32,8 @@ func TestInventoryBagCornerResizeSnapsToClassicLimits(t *testing.T) {
 		{dx: 31, dy: 31, want: windowGrid{cols: 8, rows: 5}},   // less than a cell
 		{dx: 40, dy: 40, want: windowGrid{cols: 8, rows: 6}},   // 8 columns is the maximum
 		{dx: -31, dy: -31, want: windowGrid{cols: 8, rows: 5}}, // shrinking also needs a whole cell
-		{dx: -70, dy: -100, want: windowGrid{cols: 6, rows: 2}},
-		{dx: -500, dy: -500, want: windowGrid{cols: 6, rows: 2}},
+		{dx: -70, dy: -40, want: windowGrid{cols: 6, rows: 4}},
+		{dx: -500, dy: -500, want: windowGrid{cols: 6, rows: 4}}, // 4 rows fit the tabs
 	} {
 		ctx.Input.SetMousePosition(100+startW-4+step.dx, 100+startH-4+step.dy)
 		if !bag.Update(ctx, nil, nil, nil, nil, nil, nil) {
@@ -48,8 +50,8 @@ func TestInventoryBagCornerResizeSnapsToClassicLimits(t *testing.T) {
 			t.Fatal("settings would save in the middle of a resize")
 		}
 	}
-	if bag.width != startW-2*inventoryBagCell || bag.height != startH-3*inventoryBagCell {
-		t.Fatalf("6x2 inventory = %dx%d", bag.width, bag.height)
+	if bag.width != startW-2*inventoryBagCell || bag.height != startH-inventoryBagCell {
+		t.Fatalf("6x4 inventory = %dx%d", bag.width, bag.height)
 	}
 
 	ctx.Input.SetMouseButton(input.MouseButtonLeft, false)
@@ -57,7 +59,7 @@ func TestInventoryBagCornerResizeSnapsToClassicLimits(t *testing.T) {
 	if bag.Dragging() {
 		t.Fatal("resize continued after the button was released")
 	}
-	if got, want := bag.SavedSize(), (config.WindowGridSize{Cols: 6, Rows: 2, Set: true}); got != want {
+	if got, want := bag.SavedSize(), (config.WindowGridSize{Cols: 6, Rows: 4, Set: true}); got != want {
 		t.Fatalf("saved size = %+v, want %+v", got, want)
 	}
 }
@@ -96,8 +98,8 @@ func TestWindowGridSizeRestoreClampsToClassicLimits(t *testing.T) {
 	ctx := Context{ScreenW: 1024, ScreenH: 768}
 	var bag InventoryBagWindow
 	bag.RestoreSize(ctx, config.WindowGridSize{Cols: 20, Rows: 1, Set: true})
-	if got := bag.gridSize(); got != (windowGrid{cols: 8, rows: 2}) {
-		t.Fatalf("inventory grid = %+v, want 8x2", got)
+	if got := bag.gridSize(); got != (windowGrid{cols: 8, rows: 4}) {
+		t.Fatalf("inventory grid = %+v, want 8x4", got)
 	}
 	var cart CartWindow
 	cart.RestoreSize(ctx, config.WindowGridSize{Cols: 1, Rows: 9, Set: true})
@@ -137,5 +139,23 @@ func TestGridResizerRebindDoesNotAllocate(t *testing.T) {
 	cart.ensureWindow()
 	if allocs := testing.AllocsPerRun(100, cart.ensureWindow); allocs != 0 {
 		t.Fatalf("ensureWindow allocations = %.0f, want 0 per frame", allocs)
+	}
+}
+
+func TestInventoryBagMinimumRowsAreTheFewestThatFitTheTabs(t *testing.T) {
+	lastTabHeight := func(rows int) float32 {
+		var bag InventoryBagWindow
+		column := bag.tabColumn(Context{}, windowGrid{cols: inventoryBagCols, rows: rows})
+		column.Layout(widget.NewContext(), geometry.Tight(geometry.Sz(inventoryBagTabRail, float32(rows*inventoryBagCell))))
+		children := column.Children()
+		return children[len(children)-1].(interface{ Bounds() geometry.Rect }).Bounds().Height()
+	}
+	// The box squashes the last tab first when the rail is too short.
+	rows := inventoryBagGrid.minRows
+	if got := lastTabHeight(rows); got != inventoryBagTabH {
+		t.Fatalf("last tab height = %.0f at %d rows, want %d", got, rows, inventoryBagTabH)
+	}
+	if got := lastTabHeight(rows - 1); got >= inventoryBagTabH {
+		t.Fatalf("tabs also fit at %d rows; the minimum could be lower", rows-1)
 	}
 }

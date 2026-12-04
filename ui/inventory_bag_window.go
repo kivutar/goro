@@ -26,7 +26,7 @@ import (
 
 const (
 	inventoryBagTabW    = 32
-	inventoryBagTabH    = 44
+	inventoryBagTabH    = 43
 	inventoryBagCell    = 32
 	inventoryBagCols    = 8
 	inventoryBagRows    = 5
@@ -50,13 +50,20 @@ const (
 	inventoryBagTabEtc
 )
 
-// inventoryBagGrid has UIItemWnd's resize bounds: 6 to 8 columns and 2 to
-// 6 rows of 32-pixel cells. At 8 columns the window keeps the character
-// window's width.
+// inventoryBagTabRailHeight is the height the category tabs need, with
+// adjacent tabs overlapping by inventoryBagTabOver.
+func inventoryBagTabRailHeight() int {
+	return len(inventoryBagTabs)*inventoryBagTabH - (len(inventoryBagTabs)-1)*inventoryBagTabOver
+}
+
+// inventoryBagGrid has UIItemWnd's resize bounds of 6 to 8 columns and up to
+// 6 rows of 32-pixel cells. UIItemWnd allows 2 rows, but goro's vertical
+// category tabs need more: in a shorter window, the box squashes the last
+// tab. At 8 columns the window keeps the character window's width.
 var inventoryBagGrid = windowGridSpec{
 	cell:    inventoryBagCell,
 	minCols: 6, maxCols: inventoryBagCols,
-	minRows: 2, maxRows: 6,
+	minRows: (inventoryBagTabRailHeight() + inventoryBagCell - 1) / inventoryBagCell, maxRows: 6,
 	initial: windowGrid{cols: inventoryBagCols, rows: inventoryBagRows},
 }
 
