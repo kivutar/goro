@@ -18,7 +18,21 @@ const (
 	whisperWindowContentH = 120
 	whisperMessagePadX    = 8
 	whisperMessagePadY    = 6
+	// whisperLineRunes fits a message line in the default width; each extra
+	// grid column fits about this many more.
+	whisperLineRunes        = 46
+	whisperLineRunesPerCell = 5
 )
+
+// whisperGrid has UIWhisperWnd's resize bounds: 280 to 504 wide and 120 to
+// 376 tall in 32-pixel steps, from its default 280x120. A grid unit here is
+// one 32-pixel step past the default size.
+var whisperGrid = windowGridSpec{
+	cell:    32,
+	minCols: 1, maxCols: 8,
+	minRows: 1, maxRows: 9,
+	initial: windowGrid{cols: 1, rows: 1},
+}
 
 type WhisperWindowAction struct {
 	Target  string
@@ -38,6 +52,38 @@ type WhisperWindow struct {
 	lines      []whisperWindowLine
 	scrollY    state.Signal[float32]
 	action     WhisperWindowAction
+	grid       windowGrid
+}
+
+func (w *WhisperWindow) ensureWindow() {
+	grid := w.gridSize()
+	w.EnsureWindow(whisperWindowWidth(grid), whisperWindowHeight(grid))
+	w.setGridResizer(whisperGrid, w)
+}
+
+func (w *WhisperWindow) gridSize() windowGrid {
+	return whisperGrid.size(w.grid)
+}
+
+func whisperWindowWidth(grid windowGrid) int {
+	return whisperWindowW + (grid.cols-1)*whisperGrid.cell
+}
+
+func whisperContentHeight(grid windowGrid) int {
+	return whisperWindowContentH + (grid.rows-1)*whisperGrid.cell
+}
+
+func whisperWindowHeight(grid windowGrid) int {
+	return ROWindowTitleHeight + whisperContentHeight(grid) + ROWindowFooterHeight
+}
+
+func (w *WhisperWindow) resizeGrid(grid windowGrid) {
+	w.grid = grid
+	grid = w.gridSize()
+	w.resizeFrame(w.ctx, whisperWindowWidth(grid), whisperWindowHeight(grid))
+	if w.IsOpen() {
+		w.refresh(w.ctx)
+	}
 }
 
 func (w *WhisperWindow) Open(ctx Context, target string) {
@@ -50,7 +96,7 @@ func (w *WhisperWindow) open(ctx Context, target string) {
 	if target == "" {
 		return
 	}
-	w.EnsureWindow(whisperWindowW, ROWindowTitleHeight+whisperWindowContentH+ROWindowFooterHeight)
+	w.ensureWindow()
 	w.SetBackground(widget.RGBA8(0, 0, 0, 0))
 	w.SetFullRedraw(true)
 	w.ctx = ctx
@@ -65,7 +111,7 @@ func (w *WhisperWindow) open(ctx Context, target string) {
 }
 
 func (w *WhisperWindow) Update(ctx Context) bool {
-	w.EnsureWindow(whisperWindowW, ROWindowTitleHeight+whisperWindowContentH+ROWindowFooterHeight)
+	w.ensureWindow()
 	w.SetFullRedraw(true)
 	w.ctx = ctx
 	if !w.IsOpen() {
@@ -81,7 +127,7 @@ func (w *WhisperWindow) Update(ctx Context) bool {
 }
 
 func (w *WhisperWindow) Rebind(ctx Context) {
-	w.EnsureWindow(whisperWindowW, ROWindowTitleHeight+whisperWindowContentH+ROWindowFooterHeight)
+	w.ensureWindow()
 	w.SetBackground(widget.RGBA8(0, 0, 0, 0))
 	w.SetFullRedraw(true)
 	if !w.IsOpen() {
@@ -136,16 +182,19 @@ func (w *WhisperWindow) widgetTree(ctx Context) widget.Widget {
 		Title(w.title()),
 		CloseButton(true),
 		OnClose(w.Close),
-		Size(whisperWindowW, ROWindowTitleHeight+whisperWindowContentH+ROWindowFooterHeight),
+		Size(float32(whisperWindowWidth(w.gridSize())), float32(whisperWindowHeight(w.gridSize()))),
 		Background(widget.RGBA8(0, 0, 0, 0)),
 		Content(w.contentTree()),
 		Footer(w.footerTree(ctx)...),
+		FooterResizeGrip(w.resizeGrip()),
 	)
 }
 
 func (w *WhisperWindow) contentTree() widget.Widget {
 	lines := w.visibleLines()
-	messageHeight := whisperWindowContentH - whisperMessagePadY*2
+	grid := w.gridSize()
+	lineRunes := whisperLineRunes + (grid.cols-1)*whisperLineRunesPerCell
+	messageHeight := whisperContentHeight(grid) - whisperMessagePadY*2
 	contentHeight := whisperMessageContentHeight(len(lines))
 	rows := make([]widget.Widget, 0, len(lines)+1)
 	if spacerH := messageHeight - contentHeight; spacerH > 0 {
@@ -154,7 +203,7 @@ func (w *WhisperWindow) contentTree() widget.Widget {
 	for _, line := range lines {
 		rows = append(rows,
 			primitives.Box(
-				rotheme.Text(trimRunes(line.text, 46)).
+				rotheme.Text(trimRunes(line.text, lineRunes)).
 					Color(line.color).
 					MaxLines(1).
 					Ellipsis(),
