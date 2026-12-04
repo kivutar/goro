@@ -578,10 +578,12 @@ func (b *tableViewBody) Event(ctx widget.Context, e event.Event) bool {
 	}
 	if mouse.MouseType == event.MousePress && mouse.Button == event.ButtonLeft {
 		table.setSelectedRow(ctx, row)
+		// Focus first: the click handler may close the window, which releases
+		// its focus. Focusing afterwards would leave a detached table focused.
+		ctx.RequestFocus(table)
 		if table.cfg.onRowClick != nil {
 			table.cfg.onRowClick(row)
 		}
-		ctx.RequestFocus(table)
 		return true
 	}
 	return false

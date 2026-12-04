@@ -1188,3 +1188,29 @@ func TestTableViewRowEventWithContextCanSetCursor(t *testing.T) {
 		t.Fatalf("cursor = %v, want %v", ctx.Cursor(), widget.CursorPointer)
 	}
 }
+
+func TestTableViewRowClickCanReleaseFocus(t *testing.T) {
+	ctx := widget.NewContext()
+	var table *TableViewWidget
+	table = TableView(
+		TableViewColumns([]TableViewColumn{{Key: "name", Width: 100}}),
+		TableViewRowCount(3),
+		TableViewRowHeight(10),
+		TableViewShowHeader(false),
+		TableViewOnRowClick(func(int) {
+			// A row click that closes its window releases the window's focus.
+			ctx.ReleaseFocus(table)
+		}),
+	)
+	size := geometry.Sz(120, 30)
+	table.Layout(ctx, geometry.Tight(size))
+	table.SetBounds(geometry.FromPointSize(geometry.Pt(0, 0), size))
+
+	point := geometry.Pt(5, 15)
+	if !table.Event(ctx, event.NewMouseEvent(event.MousePress, event.ButtonLeft, event.ButtonStateLeft, point, point, 0)) {
+		t.Fatal("row press was not consumed")
+	}
+	if focused := ctx.FocusedWidget(); focused != nil {
+		t.Fatalf("focused widget after the click handler released it = %T, want none", focused)
+	}
+}
