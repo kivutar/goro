@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"image"
+
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/primitives"
@@ -35,6 +37,27 @@ func (s windowGridSpec) clamp(grid windowGrid) windowGrid {
 		cols: clampWindowInt(grid.cols, s.minCols, s.maxCols),
 		rows: clampWindowInt(grid.rows, s.minRows, s.maxRows),
 	}
+}
+
+// growth is how far a grid has grown past the default size, in pixels.
+func (s windowGridSpec) growth(grid windowGrid) image.Point {
+	return image.Pt((grid.cols-s.initial.cols)*s.cell, (grid.rows-s.initial.rows)*s.cell)
+}
+
+// chatWindowGrid has the resize bounds UIWhisperWnd and UIChatRoomWnd share:
+// 280 to 504 wide and 120 to 376 tall in 32-pixel steps, from their default
+// 280x120. A grid unit here is one 32-pixel step past the default size.
+var chatWindowGrid = windowGridSpec{
+	cell:    32,
+	minCols: 1, maxCols: 8,
+	minRows: 1, maxRows: 9,
+	initial: windowGrid{cols: 1, rows: 1},
+}
+
+// chatWindowExtraRunes is how many more characters fit on a line of a chat
+// window grown past its default width: about five per 32-pixel step.
+func chatWindowExtraRunes(grid windowGrid) int {
+	return chatWindowGrid.growth(grid).X * 5 / chatWindowGrid.cell
 }
 
 // size is the grid in use: the player's choice, or the default before one.

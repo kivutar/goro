@@ -18,21 +18,9 @@ const (
 	whisperWindowContentH = 120
 	whisperMessagePadX    = 8
 	whisperMessagePadY    = 6
-	// whisperLineRunes fits a message line in the default width; each extra
-	// grid column fits about this many more.
-	whisperLineRunes        = 46
-	whisperLineRunesPerCell = 5
+	// whisperLineRunes fits a message line in the default width.
+	whisperLineRunes = 46
 )
-
-// whisperGrid has UIWhisperWnd's resize bounds: 280 to 504 wide and 120 to
-// 376 tall in 32-pixel steps, from its default 280x120. A grid unit here is
-// one 32-pixel step past the default size.
-var whisperGrid = windowGridSpec{
-	cell:    32,
-	minCols: 1, maxCols: 8,
-	minRows: 1, maxRows: 9,
-	initial: windowGrid{cols: 1, rows: 1},
-}
 
 type WhisperWindowAction struct {
 	Target  string
@@ -58,19 +46,19 @@ type WhisperWindow struct {
 func (w *WhisperWindow) ensureWindow() {
 	grid := w.gridSize()
 	w.EnsureWindow(whisperWindowWidth(grid), whisperWindowHeight(grid))
-	w.setGridResizer(whisperGrid, w)
+	w.setGridResizer(chatWindowGrid, w)
 }
 
 func (w *WhisperWindow) gridSize() windowGrid {
-	return whisperGrid.size(w.grid)
+	return chatWindowGrid.size(w.grid)
 }
 
 func whisperWindowWidth(grid windowGrid) int {
-	return whisperWindowW + (grid.cols-1)*whisperGrid.cell
+	return whisperWindowW + chatWindowGrid.growth(grid).X
 }
 
 func whisperContentHeight(grid windowGrid) int {
-	return whisperWindowContentH + (grid.rows-1)*whisperGrid.cell
+	return whisperWindowContentH + chatWindowGrid.growth(grid).Y
 }
 
 func whisperWindowHeight(grid windowGrid) int {
@@ -193,7 +181,7 @@ func (w *WhisperWindow) widgetTree(ctx Context) widget.Widget {
 func (w *WhisperWindow) contentTree() widget.Widget {
 	lines := w.visibleLines()
 	grid := w.gridSize()
-	lineRunes := whisperLineRunes + (grid.cols-1)*whisperLineRunesPerCell
+	lineRunes := whisperLineRunes + chatWindowExtraRunes(grid)
 	messageHeight := whisperContentHeight(grid) - whisperMessagePadY*2
 	contentHeight := whisperMessageContentHeight(len(lines))
 	rows := make([]widget.Widget, 0, len(lines)+1)

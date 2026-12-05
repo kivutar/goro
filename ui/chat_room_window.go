@@ -20,6 +20,8 @@ const (
 	chatRoomMessagePadX    = 8
 	chatRoomMessagePadY    = 6
 	chatRoomMessageGap     = 1
+	// chatRoomSummaryRunes fits the member summary in the default width.
+	chatRoomSummaryRunes = 58
 )
 
 type ChatRoomWindowAction struct {
@@ -52,6 +54,39 @@ type ChatRoomWindow struct {
 	lines          []chatRoomLine
 	scrollY        state.Signal[float32]
 	action         ChatRoomWindowAction
+	grid           windowGrid
+}
+
+// The member list keeps its width; the messages take the extra room.
+func (w *ChatRoomWindow) ensureWindow() {
+	grid := w.gridSize()
+	w.EnsureWindow(chatRoomWindowWidth(grid), chatRoomWindowHeight(grid))
+	w.setGridResizer(chatWindowGrid, w)
+}
+
+func (w *ChatRoomWindow) gridSize() windowGrid {
+	return chatWindowGrid.size(w.grid)
+}
+
+func chatRoomWindowWidth(grid windowGrid) int {
+	return chatRoomWindowW + chatWindowGrid.growth(grid).X
+}
+
+func chatRoomContentHeight(grid windowGrid) int {
+	return chatRoomWindowContentH + chatWindowGrid.growth(grid).Y
+}
+
+func chatRoomWindowHeight(grid windowGrid) int {
+	return ROWindowTitleHeight + chatRoomContentHeight(grid) + ROWindowFooterHeight
+}
+
+func (w *ChatRoomWindow) resizeGrid(grid windowGrid) {
+	w.grid = grid
+	grid = w.gridSize()
+	w.resizeFrame(w.ctx, chatRoomWindowWidth(grid), chatRoomWindowHeight(grid))
+	if w.IsOpen() {
+		w.refresh(w.ctx)
+	}
 }
 
 func (w *ChatRoomWindow) Open(ctx Context, title string, limit uint16, public bool, members []string) {
@@ -59,7 +94,7 @@ func (w *ChatRoomWindow) Open(ctx Context, title string, limit uint16, public bo
 	if title == "" {
 		return
 	}
-	w.EnsureWindow(chatRoomWindowW, ROWindowTitleHeight+chatRoomWindowContentH+ROWindowFooterHeight)
+	w.ensureWindow()
 	w.SetBackground(widget.RGBA8(0, 0, 0, 0))
 	w.SetFullRedraw(true)
 	w.ctx = ctx
@@ -88,7 +123,7 @@ func (w *ChatRoomWindow) Open(ctx Context, title string, limit uint16, public bo
 }
 
 func (w *ChatRoomWindow) Update(ctx Context) bool {
-	w.EnsureWindow(chatRoomWindowW, ROWindowTitleHeight+chatRoomWindowContentH+ROWindowFooterHeight)
+	w.ensureWindow()
 	w.SetFullRedraw(true)
 	w.ctx = ctx
 	if !w.IsOpen() {
@@ -104,7 +139,7 @@ func (w *ChatRoomWindow) Update(ctx Context) bool {
 }
 
 func (w *ChatRoomWindow) Rebind(ctx Context) {
-	w.EnsureWindow(chatRoomWindowW, ROWindowTitleHeight+chatRoomWindowContentH+ROWindowFooterHeight)
+	w.ensureWindow()
 	w.SetBackground(widget.RGBA8(0, 0, 0, 0))
 	w.SetFullRedraw(true)
 	if !w.IsOpen() {
@@ -250,19 +285,21 @@ func (w *ChatRoomWindow) widgetTree(ctx Context) widget.Widget {
 		Title(w.windowTitle()),
 		CloseButton(true),
 		OnClose(func() { w.requestLeave(ctx) }),
-		Size(chatRoomWindowW, ROWindowTitleHeight+chatRoomWindowContentH+ROWindowFooterHeight),
+		Size(float32(chatRoomWindowWidth(w.gridSize())), float32(chatRoomWindowHeight(w.gridSize()))),
 		Background(widget.RGBA8(0, 0, 0, 0)),
 		Content(primitives.HBox(
 			primitives.Expanded(w.contentTree()),
 			w.memberList(),
 		).CrossAlign(primitives.CrossAxisStretch)),
 		Footer(w.footerTree(ctx)...),
+		FooterResizeGrip(w.resizeGrip()),
 	)
 }
 
 func (w *ChatRoomWindow) contentTree() widget.Widget {
-	messageHeight := chatRoomWindowContentH - 24 - chatRoomMessagePadY*2
-	textWidth := maxInt(1, scrollbarSafeIntWidth(chatRoomWindowW-chatRoomMembersW-2*chatRoomMessagePadX)-6)
+	grid := w.gridSize()
+	messageHeight := chatRoomContentHeight(grid) - 24 - chatRoomMessagePadY*2
+	textWidth := maxInt(1, scrollbarSafeIntWidth(chatRoomWindowWidth(grid)-chatRoomMembersW-2*chatRoomMessagePadX)-6)
 	lines := wrapChatRoomLines(w.visibleLines(), textWidth)
 	contentHeight := whisperMessageContentHeight(len(lines))
 	rows := make([]widget.Widget, 0, len(lines)+1)
@@ -319,7 +356,7 @@ func (w *ChatRoomWindow) memberSummary() widget.Widget {
 		names = "No members"
 	}
 	text := fmt.Sprintf("%d/%d  %s", count, limit, names)
-	return rotheme.Text(trimRunes(text, 58)).
+	return rotheme.Text(trimRunes(text, chatRoomSummaryRunes+chatWindowExtraRunes(w.gridSize()))).
 		Color(widget.RGBA8(181, 222, 239, 255)).
 		MaxLines(1).
 		Ellipsis()

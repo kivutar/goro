@@ -142,3 +142,42 @@ func findChatRoomScrollView(root widget.Widget) *scrollview.Widget {
 	}
 	return nil
 }
+
+func TestChatRoomCornerResizeGrowsTheMessages(t *testing.T) {
+	ctx := Context{Input: input.NewState(), UIManager: NewManager(), ScreenW: 1280, ScreenH: 960}
+	var room ChatRoomWindow
+	room.Open(ctx, "Room", 5, true, []string{"Alice"})
+	room.OpenAt(100, 100, room.content)
+	room.Publish(ctx)
+	startW, startH := room.width, room.height
+
+	ctx.Input.SetMousePosition(100+startW-4, 100+startH-4)
+	ctx.Input.SetMouseButton(input.MouseButtonLeft, true)
+	room.beginResize(ctx, 100+startW-4, 100+startH-4)
+	ctx.Input.EndFrame()
+
+	// UIChatRoomWnd shares UIWhisperWnd's bounds: up to 7 columns and 8 rows
+	// of 32 pixels past the default.
+	for _, step := range []struct {
+		dx, dy int
+		want   windowGrid
+	}{
+		{dx: 64, dy: 31, want: windowGrid{cols: 3, rows: 1}},
+		{dx: 600, dy: 600, want: windowGrid{cols: 8, rows: 9}},
+		{dx: -600, dy: -600, want: windowGrid{cols: 1, rows: 1}},
+	} {
+		ctx.Input.SetMousePosition(100+startW-4+step.dx, 100+startH-4+step.dy)
+		if !room.Update(ctx) {
+			t.Fatalf("resize drag step %+v was not consumed", step)
+		}
+		ctx.Input.EndFrame()
+		if got := room.gridSize(); got != step.want {
+			t.Fatalf("after %+v grid = %+v, want %+v", step, got, step.want)
+		}
+		wantW := startW + (step.want.cols-1)*32
+		wantH := startH + (step.want.rows-1)*32
+		if room.width != wantW || room.height != wantH {
+			t.Fatalf("after %+v size = %dx%d, want %dx%d", step, room.width, room.height, wantW, wantH)
+		}
+	}
+}
