@@ -172,6 +172,9 @@ func TestActionDamageHitsFollowClassicScheduling(t *testing.T) {
 			{0, 3, 3, damageHitMany}, {280 * ms, 3, 6, damageHitMany}, {560 * ms, 3, 9, damageHitMany},
 		}},
 		{"tiger fist shows a total", network.ActorActionNotify{SkillID: db.SkillChTigerfist, Damage: 70, HitCount: 1, Action: actionSkill}, []damageHit{{0, 70, 70, damageHitMany}}},
+		// 2008-09-10 Sakexe Am_Skill (0x577fa2) sends 379 to its default branch;
+		// only the later HighPriest client shows a critical number.
+		{"soul breaker", network.ActorActionNotify{SkillID: db.SkillASCBreaker, Damage: 900, HitCount: 1, Action: actionSkill}, []damageHit{{0, 900, 900, damageHitSingle}}},
 		{"splash shows one hit", network.ActorActionNotify{SkillID: db.SkillKNBowlingbash, Damage: 90, HitCount: 3, Action: actionSplash}, []damageHit{{0, 30, 30, damageHitSingle}}},
 	}
 	for _, tc := range tests {

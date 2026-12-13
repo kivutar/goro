@@ -477,7 +477,7 @@ func skillDamageHits(action network.ActorActionNotify, count int) []damageHit {
 		taekwonKick = true
 	case db.SkillSMBash, db.SkillKNBowlingbash:
 		first.mode = damageHitMany2
-	case db.SkillASCBreaker, db.SkillMOExtremityfist:
+	case db.SkillMOExtremityfist:
 		first.mode = damageHitCritical
 	case db.SkillMOCombofinish, db.SkillChTigerfist, db.SkillNPCBlooddrain:
 		first.mode = damageHitMany
