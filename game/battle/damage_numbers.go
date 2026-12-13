@@ -326,7 +326,7 @@ const (
 	FloaterRecoverySP
 	FloaterMiss
 	FloaterCombo
-	// FloaterBlue is the bluemsg flash shown with Bash-type totals.
+	// FloaterBlue is the bluemsg flash shown with Taekwon kick totals.
 	FloaterBlue
 	// FloaterLucky is the "LUCKY!!" balloon of a perfect dodge.
 	FloaterLucky
@@ -452,6 +452,8 @@ func actionDamageHits(action network.ActorActionNotify) []damageHit {
 	return hits
 }
 
+// skillDamageHits follows Am_Skill in the 2008-09-10 Sakexe (0x577fa2). Other
+// clients, such as HighPriest, give more skills a special number.
 func skillDamageHits(action network.ActorActionNotify, count int) []damageHit {
 	each := int(action.Damage) / count
 	first := damageHit{value: each, total: each, mode: damageHitSingle}
@@ -475,11 +477,7 @@ func skillDamageHits(action network.ActorActionNotify, count int) []damageHit {
 	case db.SkillTKStormkick, db.SkillTKCounter, db.SkillTKJumpkick:
 		first.mode = damageHitMany2
 		taekwonKick = true
-	case db.SkillSMBash, db.SkillKNBowlingbash:
-		first.mode = damageHitMany2
-	case db.SkillMOExtremityfist:
-		first.mode = damageHitCritical
-	case db.SkillMOCombofinish, db.SkillChTigerfist, db.SkillNPCBlooddrain:
+	case db.SkillMOCombofinish, db.SkillChTigerfist:
 		first.mode = damageHitMany
 	}
 	hits := []damageHit{first}

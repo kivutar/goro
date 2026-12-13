@@ -166,14 +166,15 @@ func TestActionDamageHitsFollowClassicScheduling(t *testing.T) {
 		{"dual wield double attack", network.ActorActionNotify{Damage: 40, LeftDamage: 15, HitCount: 2, Action: actionAttackMultiple}, []damageHit{
 			{0, 20, 20, damageHitMany}, {100 * ms, 20, 40, damageHitMany}, {350 * ms, 15, 55, damageHitMany},
 		}},
-		{"bash", network.ActorActionNotify{SkillID: db.SkillSMBash, Damage: 300, HitCount: 1, Action: actionSkill}, []damageHit{{0, 300, 300, damageHitMany2}}},
+		{"bash", network.ActorActionNotify{SkillID: db.SkillSMBash, Damage: 300, HitCount: 1, Action: actionSkill}, []damageHit{{0, 300, 300, damageHitSingle}}},
+		{"bowling bash", network.ActorActionNotify{SkillID: db.SkillKNBowlingbash, Damage: 300, HitCount: 1, Action: actionSkill}, []damageHit{{0, 300, 300, damageHitSingle}}},
+		{"asura strike", network.ActorActionNotify{SkillID: db.SkillMOExtremityfist, Damage: 9000, HitCount: 1, Action: actionSkill}, []damageHit{{0, 9000, 9000, damageHitSingle}}},
+		{"blood drain", network.ActorActionNotify{SkillID: db.SkillNPCBlooddrain, Damage: 80, HitCount: 1, Action: actionSkill}, []damageHit{{0, 80, 80, damageHitSingle}}},
 		{"turn kick", network.ActorActionNotify{SkillID: db.SkillTKTurnkick, Damage: 90, HitCount: 1, Action: actionSkill}, []damageHit{{300 * ms, 90, 90, damageHitMany2}}},
 		{"multi-hit skill sums floored hits", network.ActorActionNotify{SkillID: db.SkillKNPierce, Damage: 10, HitCount: 3, Action: actionSkill}, []damageHit{
 			{0, 3, 3, damageHitMany}, {280 * ms, 3, 6, damageHitMany}, {560 * ms, 3, 9, damageHitMany},
 		}},
 		{"tiger fist shows a total", network.ActorActionNotify{SkillID: db.SkillChTigerfist, Damage: 70, HitCount: 1, Action: actionSkill}, []damageHit{{0, 70, 70, damageHitMany}}},
-		// 2008-09-10 Sakexe Am_Skill (0x577fa2) sends 379 to its default branch;
-		// only the later HighPriest client shows a critical number.
 		{"soul breaker", network.ActorActionNotify{SkillID: db.SkillASCBreaker, Damage: 900, HitCount: 1, Action: actionSkill}, []damageHit{{0, 900, 900, damageHitSingle}}},
 		{"splash shows one hit", network.ActorActionNotify{SkillID: db.SkillKNBowlingbash, Damage: 90, HitCount: 3, Action: actionSplash}, []damageHit{{0, 30, 30, damageHitSingle}}},
 	}
